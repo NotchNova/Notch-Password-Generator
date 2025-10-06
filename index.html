@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Password Generator</title>
+  <style>
+    :root{
+      --bg:#0f1724; --card:#0b1220; --muted:#9aa4b2; --accent:#10b981; --danger:#ef4444;
+      --glass: rgba(255,255,255,0.03);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;background:linear-gradient(180deg,#071024 0%, #041022 100%);color:#e6eef6;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}
+    .card{width:780px;max-width:100%;background:var(--card);border-radius:12px;padding:22px;box-shadow:0 6px 30px rgba(2,6,23,0.6);backdrop-filter:blur(6px)}
+    h1{margin:0 0 8px;font-size:20px}
+    p.lead{margin:0 0 18px;color:var(--muted)}
+
+    .row{display:flex;gap:12px}
+    .col{flex:1}
+
+    .output{background:var(--glass);padding:12px;border-radius:8px;display:flex;align-items:center;gap:10px}
+    .password-text{font-family: 'Courier New', monospace;font-size:18px;word-break:break-all;flex:1}
+    .btn{background:transparent;border:1px solid rgba(255,255,255,0.06);padding:8px 12px;border-radius:8px;color:inherit;cursor:pointer}
+    .btn-primary{background:linear-gradient(90deg,var(--accent),#06b6d4);color:#042022;border:0}
+    .controls{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-top:14px}
+    label.checkbox{display:flex;gap:10px;align-items:center;background:rgba(255,255,255,0.02);padding:10px;border-radius:8px}
+    input[type=range]{width:100%}
+    .inline{display:flex;gap:8px;align-items:center}
+    .meta{display:flex;gap:8px;align-items:center;margin-top:12px}
+    .meter{height:10px;background:rgba(255,255,255,0.06);border-radius:999px;overflow:hidden;flex:1}
+    .meter > i{display:block;height:100%;width:0%}
+    .muted{color:var(--muted);font-size:13px}
+    .small{font-size:13px}
+
+    footer{margin-top:16px;color:var(--muted);font-size:13px}
+
+    /* responsiveness */
+    @media (max-width:520px){.controls{grid-template-columns:1fr}.row{flex-direction:column}}
+  </style>
+</head>
+<body>
+  <div class="card" role="region" aria-label="Password generator">
+    <h1>Password Generator</h1>
+    <p class="lead">Create strong passwords quickly. Choose length and which character sets to include, then generate.</p>
+
+    <div class="output" aria-live="polite">
+      <div class="password-text" id="password">Click Generate</div>
+      <button class="btn" id="copyBtn" title="Copy password">Copy</button>
+      <button class="btn btn-primary" id="generateBtn">Generate</button>
+    </div>
+
+    <div class="controls" style="margin-top:12px">
+      <div>
+        <label for="length" class="small">Length: <span id="lenLabel">16</span></label>
+        <input type="range" id="length" min="4" max="64" value="16" />
+        <div class="meta">
+          <span class="muted">Entropy:</span>
+          <strong id="entropy">--</strong>
+        </div>
+      </div>
+
+      <div>
+        <div style="display:flex;gap:8px;align-items:center;justify-content:space-between">
+          <span class="small muted">Strength</span>
+          <span id="strengthText" class="small">—</span>
+        </div>
+        <div class="meter" aria-hidden="true">
+          <i id="strengthBar"></i>
+        </div>
+
+        <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
+          <label class="checkbox"><input type="checkbox" id="lower" checked /> <span class="small">Lowercase</span></label>
+          <label class="checkbox"><input type="checkbox" id="upper" checked /> <span class="small">Uppercase</span></label>
+          <label class="checkbox"><input type="checkbox" id="numbers" checked /> <span class="small">Numbers</span></label>
+          <label class="checkbox"><input type="checkbox" id="symbols" checked /> <span class="small">Symbols</span></label>
+        </div>
+
+      </div>
+    </div>
+
+    <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn" id="copyAllBtn">Copy & Clear</button>
+      <button class="btn" id="shuffleBtn">Shuffle</button>
+      <button class="btn" id="suggestBtn">Suggest Easy-to-Say</button>
+      <div style="flex:1"></div>
+      <div class="muted small">Tip: include numbers and symbols for best strength.</div>
+    </div>
+
+    <footer>
+      <div id="message" aria-live="polite"></div>
+    </footer>
+  </div>
+
+  <script>
+    // Character sets
+    const SETS = {
+      lower: 'abcdefghijklmnopqrstuvwxyz',
+      upper: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ',
+      numbers: '0123456789',
+      symbols: '!@#$%^&*()_+[]{}|;:,.<>?/~`-='
+    };
+
+    // Elements
+    const passwordEl = document.getElementById('password');
+    const lengthEl = document.getElementById('length');
+    const lenLabel = document.getElementById('lenLabel');
+    const entropyEl = document.getElementById('entropy');
+    const strengthBar = document.getElementById('strengthBar');
+    const strengthText = document.getElementById('strengthText');
+    const msg = document.getElementById('message');
+
+    function getOptions(){
+      return {
+        length: Number(lengthEl.value),
+        lower: document.getElementById('lower').checked,
+        upper: document.getElementById('upper').checked,
+        numbers: document.getElementById('numbers').checked,
+        symbols: document.getElementById('symbols').checked,
+      }
+    }
+
+    // Generate secure random values
+    function randomInt(max){
+      // returns integer in [0, max)
+      const arr = new Uint32Array(1);
+      window.crypto.getRandomValues(arr);
+      return arr[0] % max;
+    }
+
+    function generatePassword(opts){
+      const pools = [];
+      if(opts.lower) pools.push(SETS.lower);
+      if(opts.upper) pools.push(SETS.upper);
+      if(opts.numbers) pools.push(SETS.numbers);
+      if(opts.symbols) pools.push(SETS.symbols);
+
+      if(pools.length === 0) return '';
+
+      // ensure each selected set appears at least once
+      const all = pools.join('');
+      const pw = [];
+
+      // add at least one from each chosen pool for better coverage
+      for(const p of pools){ pw.push(p[randomInt(p.length)]) }
+
+      for(let i=pw.length; i<opts.length; i++){
+        pw.push(all[randomInt(all.length)])
+      }
+
+      // shuffle using Fisher-Yates with crypto
+      for(let i=pw.length-1;i>0;i--){
+        const j = randomInt(i+1);
+        [pw[i], pw[j]] = [pw[j], pw[i]];
+      }
+
+      return pw.join('');
+    }
+
+    function calculateEntropy(charsetSize, length){
+      // entropy in bits = log2(charsetSize^length) = length * log2(charsetSize)
+      return (length * Math.log2(charsetSize)).toFixed(1);
+    }
+
+    function updateStrengthDisplay(entropy){
+      const n = Number(entropy);
+      let pct = Math.min(100, Math.round((n/80)*100)); // 80 bits or more -> very strong
+      strengthBar.style.width = pct + '%';
+      let text = 'Very weak';
+      if(n >= 80) text = 'Very strong';
+      else if(n >= 60) text = 'Strong';
+      else if(n >= 40) text = 'Medium';
+      else if(n >= 28) text = 'Weak';
+      strengthText.textContent = text;
+      strengthBar.style.background = (n>=80) ? 'linear-gradient(90deg,#10b981,#06b6d4)' : (n>=60) ? 'linear-gradient(90deg,#f59e0b,#f97316)' : (n>=40) ? 'linear-gradient(90deg,#f97316,#ef4444)' : 'linear-gradient(90deg,#ef4444,#ef4444)';
+    }
+
+    function updateMeta(){
+      const opts = getOptions();
+      lenLabel.textContent = opts.length;
+      const charset = (opts.lower?SETS.lower.length:0) + (opts.upper?SETS.upper.length:0) + (opts.numbers?SETS.numbers.length:0) + (opts.symbols?SETS.symbols.length:0);
+      if(charset === 0){ entropyEl.textContent = '--'; updateStrengthDisplay(0); return; }
+      const entropy = calculateEntropy(charset, opts.length);
+      entropyEl.textContent = entropy + ' bits';
+      updateStrengthDisplay(entropy);
+    }
+
+    // UI actions
+    document.getElementById('generateBtn').addEventListener('click', ()=>{
+      const opts = getOptions();
+      if(!opts.lower && !opts.upper && !opts.numbers && !opts.symbols){
+        msg.textContent = 'Select at least one character set.'; msg.style.color = 'var(--danger)';
+        return;
+      }
+      const pw = generatePassword(opts);
+      passwordEl.textContent = pw;
+      msg.textContent = 'Password generated.'; msg.style.color = 'var(--muted)';
+    });
+
+    document.getElementById('copyBtn').addEventListener('click', async ()=>{
+      const text = passwordEl.textContent;
+      if(!text || text === 'Click Generate') return;
+      try{
+        await navigator.clipboard.writeText(text);
+        msg.textContent = 'Copied to clipboard.'; msg.style.color = 'var(--accent)';
+      }catch(e){
+        msg.textContent = 'Copy failed. Select and press Ctrl+C.'; msg.style.color = 'var(--danger)';
+      }
+    });
+
+    document.getElementById('copyAllBtn').addEventListener('click', async ()=>{
+      const text = passwordEl.textContent;
+      if(!text || text === 'Click Generate') return;
+      try{ await navigator.clipboard.writeText(text); passwordEl.textContent = ''; msg.textContent = 'Copied and cleared.'; msg.style.color = 'var(--accent)'; }
+      catch(e){ msg.textContent = 'Copy failed.'; msg.style.color = 'var(--danger)'; }
+    });
+
+    document.getElementById('shuffleBtn').addEventListener('click', ()=>{
+      const text = passwordEl.textContent;
+      if(!text || text === 'Click Generate') return;
+      const arr = text.split('');
+      for(let i=arr.length-1;i>0;i--){ const j=randomInt(i+1); [arr[i],arr[j]]=[arr[j],arr[i]] }
+      passwordEl.textContent = arr.join('');
+      msg.textContent = 'Shuffled.'; msg.style.color = 'var(--muted)';
+    });
+
+    document.getElementById('suggestBtn').addEventListener('click', ()=>{
+      // easy-to-say suggestion: alternate consonant-vowel with numbers
+      const vowels = 'aeiou'; const consonants = 'bcdfghjklmnpqrstvwxyz';
+      const opts = getOptions(); let length = opts.length;
+      const arr=[]; for(let i=0;i<length;i++){ if(i%2===0) arr.push(consonants[randomInt(consonants.length)]); else arr.push(vowels[randomInt(vowels.length)]) }
+      // inject a number and symbol if available
+      if(opts.numbers) arr[randomInt(arr.length)] = SETS.numbers[randomInt(SETS.numbers.length)];
+      if(opts.symbols) arr[randomInt(arr.length)] = SETS.symbols[randomInt(SETS.symbols.length)];
+      passwordEl.textContent = arr.join('');
+      msg.textContent = 'Suggested easy-to-say password.'; msg.style.color = 'var(--muted)';
+    });
+
+    // update on changes
+    lengthEl.addEventListener('input', updateMeta);
+    document.querySelectorAll('input[type=checkbox]').forEach(cb=>cb.addEventListener('change', updateMeta));
+
+    // initialize
+    updateMeta();
+  </script>
+</body>
+</html>
